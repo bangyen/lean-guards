@@ -33,7 +33,17 @@ has_import() {
     local file="$1"
     local module="$2"
     awk -v module="$module" '
-        $1 == "import" && $2 == module { found = 1 }
+        {
+            # `import`, with the optional module-system modifiers:
+            # `public`, `meta` before it and `all` after it.
+            i = 1
+            if ($i == "public") i++
+            if ($i == "meta") i++
+            if ($i != "import") next
+            i++
+            if ($i == "all") i++
+            if ($i == module) found = 1
+        }
         END { exit(found ? 0 : 1) }
     ' "$file"
 }

@@ -348,6 +348,20 @@ expect_reject_multi "import/aggregator absent" check_import.sh "Missing aggregat
     Fixture.lean 'import Fixture.Sub.Leaf' \
     Fixture/Sub/Leaf.lean 'theorem t : True := trivial'
 
+# Files that use the module system can write `public import`, `meta import` and
+# `import all`. All of them count.
+expect_accept_multi "import/module system imports" check_import.sh \
+    Fixture.lean $'module\n\npublic import Fixture.A\nmeta import Fixture.B\npublic meta import Fixture.C\nimport all Fixture.D' \
+    Fixture/A.lean 'theorem a : True := trivial' \
+    Fixture/B.lean 'theorem b : True := trivial' \
+    Fixture/C.lean 'theorem c : True := trivial' \
+    Fixture/D.lean 'theorem d : True := trivial'
+
+expect_reject_multi "import/public import of another module" check_import.sh "missing 'import Fixture.B'" \
+    Fixture.lean $'module\n\npublic import Fixture.A' \
+    Fixture/A.lean 'theorem a : True := trivial' \
+    Fixture/B.lean 'theorem b : True := trivial'
+
 # --- check_banned word boundaries -------------------------------------------
 
 # Bare substrings fired on ordinary names containing a banned word. These pin
