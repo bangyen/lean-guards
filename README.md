@@ -18,6 +18,18 @@ its own *thresholds* in a `.guards.env` file at its root.
 | `check_proof_length.sh` | Proof length within hard/soft thresholds |
 | `check_naming.sh` | Naming conventions |
 | `format_lean.sh` | Formatting (`--check` to verify without writing) |
+| `check_axioms.sh` | Compiled declarations rest on Lean's standard axioms only |
+
+`check_axioms.sh` is the one check `check_all.sh` does not run, because it needs
+a built project. The others read source text; it asks Lean which axioms each
+declaration depends on, as `#print axioms` does, and allows only `propext`,
+`Classical.choice` and `Quot.sound`. That catches a `sorry` or `native_decide`
+arriving through a macro or a dependency. It cannot see `example`s, which Lean
+discards once checked. After `lake build`:
+
+```bash
+./scripts/check_axioms.sh
+```
 
 `lib.sh` holds the helpers they share and is not a check itself.
 
@@ -25,7 +37,7 @@ its own *thresholds* in a `.guards.env` file at its root.
 the exception, since they are written in comments: `nolint` is banned, and
 `no_squeeze` exempts its line from `check_simp`.
 
-`check_all.sh` runs them all in order, stopping at the first failure. The
+`check_all.sh` runs the rest in order, stopping at the first failure. The
 config check runs first, since a typo there would leave every later guard on
 its default threshold; format checking runs last, so style fixes cannot mask
 earlier semantic failures.
@@ -80,7 +92,8 @@ because every guard discovers files through `git grep` or `git ls-files`.
 A rejection case asserts on the guard's message, not just its exit code — a
 guard failing for an unrelated reason still exits non-zero.
 
-All ten guards and `check_all.sh` are covered. The header `check_copyright` expects is compared
+`check_axioms` has its own suite, `tests/run_axiom_tests.sh`, which needs a Lean
+toolchain but not mathlib. The rest, including `check_all.sh`, are covered here. The header `check_copyright` expects is compared
 exactly, so bumping `COPYRIGHT_YEAR` means rewriting the header in every file —
 deliberate, since a header is either canonical or it is not. Guards whose failure is gated behind a threshold
 (`check_long_file`, `check_proof_length`) are tested from both sides — the same
@@ -94,7 +107,7 @@ change such as comparing four header lines instead of five, fails its cases.
 
 `.github/workflows/lean-ci.yml` is a reusable workflow (`workflow_call`) that
 builds a consuming repository, enforces a warning-free build, runs `lake lint`,
-and runs the guards. Callers reduce to a stub:
+and runs the guards and the axiom check. Callers reduce to a stub:
 
 ```yaml
 name: Lean Action CI
@@ -106,7 +119,7 @@ on:
 
 jobs:
   build:
-    uses: bangyen/lean-guards/.github/workflows/lean-ci.yml@v1
+    uses: bangyen/lean-guards/.github/workflows/lean-ci.yml@v2
 ```
 
 Pin the ref. At `@main` a change here would reach every consumer immediately,
@@ -114,7 +127,9 @@ which is the drift this repository exists to prevent.
 
 Each consumer therefore holds **two independent pointers** into lean-guards:
 the submodule commit (which guard *scripts* run) and the workflow ref (which CI
-*shape* runs). They are bumped separately and may legitimately differ.
+*shape* runs). They are bumped separately and may legitimately differ, with one constraint:
+`@v2` runs `check_axioms.sh`, so it needs a submodule commit at `v2` or later.
+`@v1` is the same workflow without the axiom check.
 
 The workflow takes an optional `runs-on` input (default `ubuntu-latest`) and
 requests only `contents: read`.
@@ -125,7 +140,7 @@ requests only `contents: read`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LEAN_SEARCH_ROOTS` | `lean_lib` names in `lakefile.toml` | Directories `check_import` covers |
+| `LEAN_SEARCH_ROOTS` | `lean_lib` names in `lakefile.toml` | Directories `check_import` and `check_axioms` cover |
 | `COPYRIGHT_HOLDER` | Bangyen Pham | Name in the copyright and Authors lines |
 | `COPYRIGHT_YEAR` | 2026 | Year in the copyright line |
 | `COPYRIGHT_LICENSE` | Apache 2.0 | License phrase in the header |

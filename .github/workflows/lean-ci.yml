@@ -46,3 +46,7 @@ jobs:
         run: |
           chmod +x scripts/*.sh
           ./scripts/check_all.sh
+
+      # Needs lean-guards at v2 or later in the scripts submodule.
+      - name: Check axioms
+        run: ./scripts/check_axioms.sh

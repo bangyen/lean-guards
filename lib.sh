@@ -102,3 +102,22 @@ match_code() {
         }
     '
 }
+
+# Set SEARCH_ROOTS to the library directories, or exit if there are none.
+# Roots default to the `lean_lib` names declared in lakefile.toml, so a repo
+# only needs to override LEAN_SEARCH_ROOTS when it wants a narrower set.
+load_search_roots() {
+    if [[ -n "${LEAN_SEARCH_ROOTS:-}" ]]; then
+        read -r -a SEARCH_ROOTS <<< "$LEAN_SEARCH_ROOTS"
+    else
+        read -r -a SEARCH_ROOTS <<< "$(
+            awk -F'"' '/^[[:space:]]*name[[:space:]]*=/ && lib { print $2; lib = 0 }
+                       /^\[\[lean_lib\]\]/ { lib = 1 }' lakefile.toml | tr '\n' ' '
+        )"
+    fi
+
+    if [[ ${#SEARCH_ROOTS[@]} -eq 0 ]]; then
+        echo "ERROR: No search roots found. Set LEAN_SEARCH_ROOTS or declare [[lean_lib]] entries in lakefile.toml."
+        exit 1
+    fi
+}

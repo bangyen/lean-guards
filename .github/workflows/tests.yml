@@ -1,5 +1,5 @@
-# CI for this repository itself. The guards are plain bash, so these run in
-# seconds without a Lean toolchain.
+# CI for this repository itself. The text guards are plain bash, so their tests
+# run in seconds; only the axiom check needs a Lean toolchain.
 
 name: Guard tests
 
@@ -47,3 +47,26 @@ jobs:
 
       - name: Lint the scripts
         run: shellcheck --external-sources --severity=warning *.sh tests/*.sh
+
+  axioms:
+    runs-on: ubuntu-latest
+
+    env:
+      LEAN_TOOLCHAIN: leanprover/lean4:v4.28.0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      # Installed before the tests, which run in parallel and would otherwise
+      # each try to download it.
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain "$LEAN_TOOLCHAIN"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Run axiom tests
+        run: |
+          lean --version
+          ./tests/run_axiom_tests.sh
