@@ -15,7 +15,8 @@ require_git_repo
 
 # Any attributes or modifiers may come first, and the name may be qualified:
 # `Foo.bar_baz` is as much a violation as `bar_baz`.
-MATCHES=$(lean_grep -nE "^[[:space:]]*${DECL_PREFIX}(class[[:space:]]+)?(def|abbrev|structure|class|inductive)[[:space:]]+(_root_[.])?([A-Za-z0-9']+[.])*[A-Za-z0-9']+_[A-Za-z0-9_]*") || exit 1
+CODE=$(lean_code) || exit 1
+MATCHES=$(match_code "^[[:space:]]*${DECL_PREFIX}(class[[:space:]]+)?(def|abbrev|structure|class|inductive)[[:space:]]+(_root_[.])?([A-Za-z0-9']+[.])*[A-Za-z0-9']+_[A-Za-z0-9_]*" <<< "$CODE") || exit 1
 
 if [ -n "$MATCHES" ]; then
     echo "ERROR: Found declarations that should be in camelCase but use snake_case."

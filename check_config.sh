@@ -14,11 +14,6 @@ set -uo pipefail
 
 CONFIG_FILE="${GUARDS_ENV_FILE:-.guards.env}"
 
-if [[ ! -f "$CONFIG_FILE" ]]; then
-    echo "✓ No ${CONFIG_FILE} to validate; guards run with their defaults."
-    exit 0
-fi
-
 KNOWN=(
     LEAN_SEARCH_ROOTS
     MAX_LEAN_FILE_LINES
@@ -46,6 +41,11 @@ INTEGER_VARS=(
 MATCHES=()
 lineno=0
 
+# With no file there is nothing to parse, but the defaults must still agree with
+# LICENSE, so carry on to that check.
+HAVE_CONFIG=0
+[[ -f "$CONFIG_FILE" ]] && HAVE_CONFIG=1
+
 contains() {
     local needle="$1"; shift
     local item
@@ -55,6 +55,7 @@ contains() {
     return 1
 }
 
+if [[ $HAVE_CONFIG -eq 1 ]]; then
 while IFS= read -r line || [[ -n "$line" ]]; do
     lineno=$((lineno + 1))
     [[ "$line" =~ ^[[:space:]]*(#|$) ]] && continue
@@ -113,8 +114,9 @@ while IFS= read -r line || [[ -n "$line" ]]; do
         fi
     fi
 done < "$CONFIG_FILE"
+fi
 
-if [[ ${#MATCHES[@]} -eq 0 ]]; then
+if [[ $HAVE_CONFIG -eq 1 && ${#MATCHES[@]} -eq 0 ]]; then
     # Cross-field checks run only once the individual values are known good.
     # shellcheck disable=SC1090
     source "$CONFIG_FILE"
@@ -165,10 +167,18 @@ if [[ ${#MATCHES[@]} -eq 0 && -f LICENSE ]]; then
 fi
 
 if [[ ${#MATCHES[@]} -gt 0 ]]; then
-    echo "ERROR: Invalid ${CONFIG_FILE}."
+    if [[ $HAVE_CONFIG -eq 1 ]]; then
+        echo "ERROR: Invalid ${CONFIG_FILE}."
+    else
+        echo "ERROR: The default settings do not fit this repository; set them in ${CONFIG_FILE}."
+    fi
     printf "%s\n" "${MATCHES[@]}"
     exit 1
 fi
 
-echo "✓ ${CONFIG_FILE} is valid."
+if [[ $HAVE_CONFIG -eq 1 ]]; then
+    echo "✓ ${CONFIG_FILE} is valid."
+else
+    echo "✓ No ${CONFIG_FILE} to validate; guards run with their defaults."
+fi
 exit 0

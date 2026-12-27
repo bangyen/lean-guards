@@ -21,6 +21,10 @@ its own *thresholds* in a `.guards.env` file at its root.
 
 `lib.sh` holds the helpers they share and is not a check itself.
 
+`check_banned`, `check_simp` and `check_naming` ignore comments. Two markers are
+the exception, since they are written in comments: `nolint` is banned, and
+`no_squeeze` exempts its line from `check_simp`.
+
 `check_all.sh` runs them all in order, stopping at the first failure. The
 config check runs first, since a typo there would leave every later guard on
 its default threshold; format checking runs last, so style fixes cannot mask
@@ -76,7 +80,7 @@ because every guard discovers files through `git grep` or `git ls-files`.
 A rejection case asserts on the guard's message, not just its exit code — a
 guard failing for an unrelated reason still exits non-zero.
 
-All eleven guards are covered. The header `check_copyright` expects is compared
+All ten guards and `check_all.sh` are covered. The header `check_copyright` expects is compared
 exactly, so bumping `COPYRIGHT_YEAR` means rewriting the header in every file —
 deliberate, since a header is either canonical or it is not. Guards whose failure is gated behind a threshold
 (`check_long_file`, `check_proof_length`) are tested from both sides — the same
@@ -121,16 +125,10 @@ requests only `contents: read`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `LEAN_SEARCH_ROOTS` | `lean_lib` names in `lakefile.toml` | Directories to scan |
+| `LEAN_SEARCH_ROOTS` | `lean_lib` names in `lakefile.toml` | Directories `check_import` covers |
 | `COPYRIGHT_HOLDER` | Bangyen Pham | Name in the copyright and Authors lines |
 | `COPYRIGHT_YEAR` | 2026 | Year in the copyright line |
 | `COPYRIGHT_LICENSE` | Apache 2.0 | License phrase in the header |
-
-`check_config` cross-checks `COPYRIGHT_LICENSE` and `COPYRIGHT_HOLDER` against
-the repository's `LICENSE` file, since the Lean headers and that file are two
-copies of the same fact and neither can notice the other changing. Values
-containing spaces must be quoted — unquoted, `source` runs the second word as a
-command and leaves the setting empty.
 | `MAX_LEAN_FILE_LINES` | 250 | Hard file-length cap (fails) |
 | `SOFT_LEAN_FILE_MAX_LINES` | 200 | Advisory file-length cap (warns) |
 | `SOFT_LEAN_FILE_MIN_LINES` | 25 | Advisory file-length floor (warns) |
@@ -139,9 +137,16 @@ command and leaves the setting empty.
 | `SOFT_PROOF_MAX_LINES` | 100 | Advisory proof-length cap (warns) |
 | `SOFT_PROOF_MIN_LINES` | 10 | Advisory proof-length floor (warns) |
 
+`check_config` cross-checks `COPYRIGHT_LICENSE` and `COPYRIGHT_HOLDER` against
+the repository's `LICENSE` file, since the Lean headers and that file are two
+copies of the same fact and neither can notice the other changing. Values
+containing spaces must be quoted — unquoted, `source` runs the second word as a
+command and leaves the setting empty.
+The check also runs without a `.guards.env`, comparing the defaults.
+
 Search roots are auto-detected from `lakefile.toml`, so `LEAN_SEARCH_ROOTS`
 only needs setting when a repo wants a narrower set than its declared
-libraries.
+libraries. The other guards scan every tracked `.lean` file.
 
 Example `.guards.env`:
 

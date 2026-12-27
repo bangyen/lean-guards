@@ -6,18 +6,25 @@
 # Patterns match whole words only. As bare substrings they fired on ordinary
 # names that merely contain a banned word -- `partialOrder` tripped `partial`,
 # `axiomatic` tripped `axiom` -- and a guard that rejects valid code gets
-# worked around.
+# worked around. Comments are ignored for the same reason, except by `nolint`,
+# which is itself written in a comment.
 
 # shellcheck source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
 require_git_repo
+
+CODE=$(lean_code) || exit 1
 
 check_pattern() {
     local pattern="$1"
     local message="$2"
 
     local matches
-    matches=$(lean_grep -nwE "$pattern") || exit 1
+    if [ "$pattern" = "nolint" ]; then
+        matches=$(lean_grep -nwE "$pattern") || exit 1
+    else
+        matches=$(match_code "(^|[^A-Za-z0-9_])(${pattern})([^A-Za-z0-9_]|$)" <<< "$CODE") || exit 1
+    fi
 
     if [ -n "$matches" ]; then
         echo "ERROR: Found banned pattern: ${pattern}"

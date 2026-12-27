@@ -43,9 +43,17 @@ section_names() {
         section_kind == "definitions" && line ~ /^[[:space:]]*##[[:space:]]+.*definitions?([^a-z0-9_]|$)/ { in_section = 1; next }
         section_kind == "theorems" && line ~ /^[[:space:]]*##[[:space:]]+.*theorems?([^a-z0-9_]|$)/ { in_section = 1; next }
         in_section && $0 ~ /^[[:space:]]*##[[:space:]]+/ { exit }
+        # The first name on a line, then any joined to it by a comma, slash or
+        # "and". Later names are prose about the entry, not entries.
         in_section && match($0, /`[A-Za-z0-9_'\'']+`/) {
-            name = substr($0, RSTART + 1, RLENGTH - 2)
-            print name
+            rest = $0
+            do {
+                name = substr(rest, RSTART, RLENGTH)
+                rest = substr(rest, RSTART + RLENGTH)
+                sub(/^[^`]*`/, "", name)
+                sub(/`$/, "", name)
+                print name
+            } while (match(rest, /^[[:space:]]*(,|\/|&|(,[[:space:]]*)?and[[:space:]])[[:space:]]*`[A-Za-z0-9_'\'']+`/))
         }
     ' <<< "$module_doc" | sort -u
 }

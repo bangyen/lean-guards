@@ -5,7 +5,8 @@ set -euo pipefail
 # Format Lean files by:
 # 1) collapsing repeated blank lines
 # 2) ensuring a blank line before declaration docstrings (/--)
-# 3) sorting the first contiguous import block alphabetically
+# 3) sorting the first contiguous import block alphabetically, which groups
+#    `import`, `meta import` and `public import` lines
 # 4) removing trailing whitespace
 # By default, this targets all tracked .lean files.
 # Use --check (or --dry-run) to report files that would change.
@@ -84,14 +85,15 @@ format_file() {
 
     awk '
         BEGIN {
+            import_line = "^(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+"
             import_start = 0
             import_end = 0
         }
         {
             lines[NR] = $0
-            if (import_start == 0 && $0 ~ /^import[[:space:]]+/) {
+            if (import_start == 0 && $0 ~ import_line) {
                 import_start = NR
-            } else if (import_start > 0 && import_end == 0 && $0 !~ /^import[[:space:]]+/) {
+            } else if (import_start > 0 && import_end == 0 && $0 !~ import_line) {
                 import_end = NR - 1
             }
         }
@@ -137,8 +139,10 @@ format_file() {
         return 0
     fi
 
-    mv "$sorted_file" "$file_path"
-    rm -f "$temp_file"
+    # Write through the existing file: moving the temporary file over it would
+    # replace its permissions with the private ones mktemp uses.
+    cat "$sorted_file" > "$file_path"
+    rm -f "$temp_file" "$sorted_file"
     return 0
 }
 

@@ -629,6 +629,123 @@ expect_reject_multi "all/settings reach the guards" check_all.sh "hard limit 5 l
     .guards.env $'MAX_LEAN_FILE_LINES=5\nSOFT_LEAN_FILE_MAX_LINES=4\nSOFT_LEAN_FILE_MIN_LINES=1' \
     Fixture.lean "$ALL_CLEAN"
 
+# --- comments are not code ---------------------------------------------------
+
+expect_accept "comments/banned words" check_banned.sh Fixture/A.lean \
+'-- a partial order on terms
+/- no axiom here
+   /- nested -/ still a comment: sorry
+-/
+/-- An unsafe-looking doc comment. -/
+theorem t : True := trivial -- no sorry needed'
+
+expect_accept "comments/simp" check_simp.sh Fixture/A.lean \
+'-- we use simp here
+theorem t : True := trivial /- simp would work -/'
+
+expect_accept "comments/naming" check_naming.sh Fixture/A.lean \
+'/- An example:
+def foo_bar := 0
+-/'
+
+# Stripping comments must not hide the code around them.
+expect_reject "comments/code after a block comment" check_banned.sh "A.lean:2:" Fixture/A.lean \
+'/- a /- nested -/ comment
+-/ theorem t : False := sorry'
+
+expect_reject "comments/code before a line comment" check_banned.sh "banned pattern: sorry" Fixture/A.lean \
+'theorem t : False := sorry -- later'
+
+# Comment markers inside strings and character literals open nothing.
+expect_reject "comments/marker in string" check_banned.sh "banned pattern: sorry" Fixture/A.lean \
+'def a := "/- \" /-"; theorem t : False := sorry'
+
+expect_reject "comments/marker in raw string" check_banned.sh "banned pattern: sorry" Fixture/A.lean \
+'def a := r"\"; def b := r#"" /- "#; theorem t : False := sorry'
+
+expect_reject "comments/quote character" check_banned.sh "banned pattern: sorry" Fixture/A.lean \
+"def q := '\"'; def r := '\\\"'
+/- \" -/ theorem t : False := sorry"
+
+# These markers live in comments, so comments still count for them.
+expect_reject "comments/nolint marker" check_banned.sh "banned pattern: nolint" Fixture/A.lean \
+'theorem t : True := trivial -- nolint'
+
+expect_accept "comments/no_squeeze marker" check_simp.sh Fixture/A.lean \
+'theorem t : True := by simp -- no_squeeze'
+
+expect_reject "comments/no_squeeze covers one line" check_simp.sh "A.lean:2:" Fixture/A.lean \
+'theorem t : True := by simp -- no_squeeze
+theorem u : True := by simp'
+
+# --- check_config: LICENSE without a .guards.env -----------------------------
+
+expect_reject_multi "config/defaults disagree with LICENSE" check_config.sh "does not look like a" \
+    LICENSE "$MIT_LICENSE" Fixture.lean ''
+
+expect_accept_multi "config/defaults agree with LICENSE" check_config.sh \
+    LICENSE "$APACHE_LICENSE" Fixture.lean ''
+
+# --- check_description: several names on one line ----------------------------
+
+expect_accept "description/names share a line" check_description.sh Fixture/A.lean \
+'/-!
+# Fixture
+
+## Theorems
+
+- `foo`, `bar` and `baz`: these build on `some_other_lemma`
+-/
+
+theorem foo : True := trivial
+theorem bar : True := trivial
+theorem baz : True := trivial'
+
+expect_reject "description/undeclared name on shared line" check_description.sh "lists 'bar'" Fixture/A.lean \
+'/-!
+# Fixture
+
+## Theorems
+
+- `foo`, `bar`
+-/
+
+theorem foo : True := trivial'
+
+# --- format_lean: module-system imports and file modes -----------------------
+
+expect_reject "format/unsorted public imports" "format_lean.sh --check" "require formatting" Fixture/A.lean \
+'module
+
+public import Fixture.Zebra
+public import Fixture.Alpha'
+
+expect_accept "format/sorted mixed imports" "format_lean.sh --check" Fixture/A.lean \
+'module
+
+import Fixture.Zebra
+import all Fixture.Alpha
+public import Fixture.Alpha
+public meta import Fixture.Alpha'
+
+expect_format_keeps_mode() {
+    local dir mode
+    dir="$(mktemp -d)"
+    printf 'theorem t : True := trivial   \n' > "$dir/A.lean"
+    chmod 644 "$dir/A.lean"
+    (cd "$dir" && "$GUARDS_DIR/format_lean.sh" A.lean >/dev/null 2>&1)
+    mode="$(find "$dir/A.lean" -perm 644)"
+    if [[ -z "$mode" ]]; then
+        FAIL=$((FAIL + 1)); FAILURES+=("$1: formatting changed the file mode")
+    elif [[ "$(cat "$dir/A.lean")" != 'theorem t : True := trivial' ]]; then
+        FAIL=$((FAIL + 1)); FAILURES+=("$1: the file was not formatted")
+    else
+        PASS=$((PASS + 1))
+    fi
+    rm -rf "$dir"
+}
+expect_format_keeps_mode "format/keeps file mode"
+
 # --- summary ----------------------------------------------------------------
 
 echo

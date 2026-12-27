@@ -23,3 +23,27 @@ jobs:
         run: |
           chmod +x tests/run_tests.sh *.sh
           ./tests/run_tests.sh
+
+  # A separate job rather than a matrix: branch protection requires a check
+  # named `test`, and a matrix would rename it.
+  test-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Run guard tests with BSD tools and bash 3.2
+        run: |
+          chmod +x tests/run_tests.sh *.sh
+          ./tests/run_tests.sh
+
+  shellcheck:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Lint the scripts
+        run: shellcheck --external-sources --severity=warning *.sh tests/*.sh

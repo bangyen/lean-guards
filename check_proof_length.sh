@@ -4,8 +4,8 @@
 # By default this script warns (does not fail) when proofs look too short/long.
 #
 # Environment variables:
-# - SOFT_PROOF_MIN_LINES: advisory minimum proof block lines (default: 4)
-# - SOFT_PROOF_MAX_LINES: advisory maximum proof block lines (default: 120)
+# - SOFT_PROOF_MIN_LINES: advisory minimum proof block lines (default: 10)
+# - SOFT_PROOF_MAX_LINES: advisory maximum proof block lines (default: 100)
 # - HARD_PROOF_MAX_LINES: hard maximum proof block lines (default: 0, disabled)
 
 set -euo pipefail
