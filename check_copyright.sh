@@ -12,6 +12,10 @@
 # every file. That is the intended strictness: the header is either canonical
 # or it is not.
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 COPYRIGHT_HOLDER="${COPYRIGHT_HOLDER:-Bangyen Pham}"
 COPYRIGHT_YEAR="${COPYRIGHT_YEAR:-2026}"
 COPYRIGHT_LICENSE="${COPYRIGHT_LICENSE:-Apache 2.0}"

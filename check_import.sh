@@ -6,6 +6,10 @@
 
 set -euo pipefail
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 # Roots default to the `lean_lib` names declared in lakefile.toml, so a repo
 # only needs to override LEAN_SEARCH_ROOTS when it wants a narrower set.
 if [[ -n "${LEAN_SEARCH_ROOTS:-}" ]]; then

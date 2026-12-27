@@ -10,6 +10,10 @@
 
 set -euo pipefail
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 SOFT_MIN_LINES="${SOFT_PROOF_MIN_LINES:-10}"
 SOFT_MAX_LINES="${SOFT_PROOF_MAX_LINES:-100}"
 HARD_MAX_LINES="${HARD_PROOF_MAX_LINES:-0}"
@@ -44,46 +48,51 @@ HARD_MATCHES=()
 collect_proof_blocks() {
     local file_path="$1"
 
-    awk -v file_path="$file_path" '
+    awk -v file_path="$file_path" -v prefix="^[[:space:]]*${DECL_PREFIX}" '
+        BEGIN {
+            theorem_start = prefix "(theorem|lemma)[[:space:]]+"
+            # awk has no portable word boundary: `\b` is a backspace there.
+            command_start = prefix "(theorem|lemma|def|abbrev|class|structure|instance|inductive|coinductive|axiom|opaque|example|namespace|section|end|open|export|variable|universe|set_option|attribute|mutual|omit|include|initialize|macro|macro_rules|syntax|notation|infix|infixl|infixr|prefix|postfix|elab|elab_rules|simproc|deriving)([^A-Za-z0-9_]|$)"
+        }
+        function indent_of(line) {
+            match(line, /^[[:space:]]*/)
+            return RLENGTH
+        }
         function extract_decl_name(line,   cleaned, pieces) {
             cleaned = line
-            sub(/^[[:space:]]*(protected[[:space:]]+)?(theorem|lemma)[[:space:]]+/, "", cleaned)
+            sub(theorem_start, "", cleaned)
             split(cleaned, pieces, /[^A-Za-z0-9_.]/)
             return pieces[1]
         }
-        function starts_theorem_or_lemma(line) {
-            return line ~ /^[[:space:]]*(protected[[:space:]]+)?(theorem|lemma)[[:space:]]+/
+        function starts_command(line) {
+            return line ~ /^[[:space:]]*(\/-[-!]|@[[]|#[a-z])/ || line ~ command_start
         }
-        function starts_toplevel_block(line) {
-            return line ~ /^[[:space:]]*(\/--|theorem|lemma|def|abbrev|class|structure|instance|inductive|axiom|example|namespace|section|end|open|variable|set_option|attribute|local)\b/
-        }
-        function flush_block(last_line,   span) {
+        # Blocks end at their last non-blank line, so spacing before the next
+        # declaration is not counted.
+        function flush_block() {
             if (!in_block) {
                 return
             }
-            span = last_line - block_start_line + 1
-            if (span > 0) {
-                printf "%s:%d-%d:%s:%d\n", file_path, block_start_line, last_line, block_name, span
-            }
+            printf "%s:%d-%d:%s:%d\n", file_path, block_start_line, last_nonblank, block_name, last_nonblank - block_start_line + 1
             in_block = 0
-            block_name = ""
-            block_start_line = 0
         }
+        /^[[:space:]]*$/ { next }
         {
-            if (starts_theorem_or_lemma($0)) {
-                flush_block(NR - 1)
+            if ($0 ~ theorem_start) {
+                flush_block()
                 in_block = 1
                 block_start_line = NR
+                block_indent = indent_of($0)
                 block_name = extract_decl_name($0)
-                next
+            } else if (in_block && indent_of($0) <= block_indent && starts_command($0)) {
+                # Deeper lines belong to the proof: `open Foo in` and
+                # `set_option ... in` are tactics there.
+                flush_block()
             }
-
-            if (in_block && starts_toplevel_block($0)) {
-                flush_block(NR - 1)
-            }
+            last_nonblank = NR
         }
         END {
-            flush_block(NR)
+            flush_block()
         }
     ' "$file_path"
 }

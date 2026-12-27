@@ -19,6 +19,8 @@ its own *thresholds* in a `.guards.env` file at its root.
 | `check_naming.sh` | Naming conventions |
 | `format_lean.sh` | Formatting (`--check` to verify without writing) |
 
+`lib.sh` holds the helpers they share and is not a check itself.
+
 `check_all.sh` runs them all in order, stopping at the first failure. The
 config check runs first, since a typo there would leave every later guard on
 its default threshold; format checking runs last, so style fixes cannot mask

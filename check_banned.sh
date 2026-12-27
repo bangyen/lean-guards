@@ -8,12 +8,16 @@
 # `axiomatic` tripped `axiom` -- and a guard that rejects valid code gets
 # worked around.
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 check_pattern() {
     local pattern="$1"
     local message="$2"
 
     local matches
-    matches=$(git grep -nwE "$pattern" -- '*.lean')
+    matches=$(lean_grep -nwE "$pattern") || exit 1
 
     if [ -n "$matches" ]; then
         echo "ERROR: Found banned pattern: ${pattern}"
@@ -26,6 +30,10 @@ check_pattern() {
 }
 
 if ! check_pattern "sorry" "Replace 'sorry' with complete proofs."; then
+    exit 1
+fi
+
+if ! check_pattern "sorryAx" "Replace 'sorryAx' with complete proofs; it is what 'sorry' expands to."; then
     exit 1
 fi
 
@@ -56,6 +64,12 @@ fi
 # Kernel-trust escapes: these make a proof depend on compiled code or an
 # unchecked implementation rather than on the kernel.
 if ! check_pattern "native_decide" "Replace 'native_decide' with 'decide' or an explicit proof; it trusts the compiler."; then
+    exit 1
+fi
+
+# The same escape spelled as an option: `decide +native`, or the older
+# `decide (config := { native := true })`.
+if ! check_pattern "(decide[[:space:]]*)?[+]native|native[[:space:]]*:=[[:space:]]*true" "Remove the 'native' option from 'decide'; it trusts the compiler."; then
     exit 1
 fi
 

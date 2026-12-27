@@ -7,6 +7,10 @@
 # - require that every theorem/lemma in the file is listed in the Theorems section,
 #   and that every listed name actually exists in the file (bidirectional check).
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 MATCHES=()
 
 section_has_content() {
@@ -47,35 +51,28 @@ section_names() {
 }
 
 # Extract theorem/lemma declaration names from a Lean file.
-# Matches public declarations at the start of a line, optionally preceded by an
-# attribute on the same line (`@[simp] theorem foo`) or on the previous line.
+# Matches public declarations at the start of a line, after any attributes or
+# modifiers (`@[simp] protected theorem foo`).
 # `private` declarations are internal helpers and are not required to be listed.
 # Namespace-qualified names (`Layer.foo`) are reduced to their bare name.
 file_theorem_names() {
     local file_path="$1"
-    awk '
-        /^[[:space:]]*@\[[^]]*\]$/ { pending = 1; next }
-        {
+    awk -v prefix="^[[:space:]]*${DECL_PREFIX}" '
+        # Indented lines are skipped, except after an attribute: they are more
+        # often prose in a doc comment than declarations.
+        /^[[:space:]]+[^@[:space:]]/ { next }
+        $0 ~ (prefix "(theorem|lemma)[[:space:]]+") {
             line = $0
-            sub(/^[[:space:]]*@\[[^]]*\][[:space:]]*/, "", line)
-            sub(/^protected[[:space:]]+/, "", line)
-            if (line ~ /^(theorem|lemma)[[:space:]]+/) {
-                sub(/^(theorem|lemma)[[:space:]]+/, "", line)
-                split(line, parts, /[^A-Za-z0-9_.'\'']/)
-                name = parts[1]
-                sub(/^.*\./, "", name)
-                if (name != "") print name
-                pending = 0
-                next
-            }
-            if (pending == 1 && line ~ /^(theorem|lemma)[[:space:]]+/) {
-                sub(/^(theorem|lemma)[[:space:]]+/, "", line)
-                split(line, parts, /[^A-Za-z0-9_.'\'']/)
-                name = parts[1]
-                sub(/^.*\./, "", name)
-                if (name != "") print name
-            }
-            pending = 0
+            match(line, prefix)
+            modifiers = substr(line, 1, RLENGTH)
+            line = substr(line, RLENGTH + 1)
+            gsub(/@[[]([^][]|[[][^]]*[]])*[]]/, " ", modifiers)
+            if (modifiers ~ /(^|[[:space:]])private[[:space:]]/) next
+            sub(/^(theorem|lemma)[[:space:]]+/, "", line)
+            split(line, parts, /[^A-Za-z0-9_.'\'']/)
+            name = parts[1]
+            sub(/^.*\./, "", name)
+            if (name != "") print name
         }
     ' "$file_path" | sort -u
 }
@@ -104,8 +101,9 @@ while IFS= read -r file_path; do
         has_defs=1
     fi
 
+    declared="$(file_theorem_names "$file_path")"
     has_theorems=0
-    if grep -qE '^[[:space:]]*(protected[[:space:]]+)?(theorem|lemma)\b' "$file_path"; then
+    if [ -n "$declared" ] || grep -qE '^[[:space:]]*(protected[[:space:]]+)?(theorem|lemma)\b' "$file_path"; then
         has_theorems=1
     fi
 
@@ -129,7 +127,6 @@ while IFS= read -r file_path; do
     # file must be listed in the Theorems section, and every listed name must
     # actually be declared.
     if [ "$has_theorems" -eq 1 ]; then
-        declared="$(file_theorem_names "$file_path")"
         listed="$(section_names "$module_doc" "theorems")"
 
         while IFS= read -r name; do

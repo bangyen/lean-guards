@@ -10,6 +10,9 @@ set -euo pipefail
 # By default, this targets all tracked .lean files.
 # Use --check (or --dry-run) to report files that would change.
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+
 collect_targets() {
     if [ "$#" -gt 0 ]; then
         printf '%s\n' "$@"
@@ -182,6 +185,7 @@ main() {
             targets+=("$line")
         done < <(collect_targets "${input_paths[@]}")
     else
+        require_git_repo
         while IFS= read -r line; do
             targets+=("$line")
         done < <(collect_targets)

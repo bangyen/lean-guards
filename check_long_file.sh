@@ -9,6 +9,10 @@
 # - SOFT_LEAN_FILE_MAX_LINES: advisory maximum line count (default: 250)
 # - SOFT_SKIP_AGGREGATORS: if 1, skip soft checks for aggregator files (default: 1)
 
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" || exit 1
+require_git_repo
+
 HARD_MAX_LINES="${MAX_LEAN_FILE_LINES:-250}"
 SOFT_MIN_LINES="${SOFT_LEAN_FILE_MIN_LINES:-25}"
 SOFT_MAX_LINES="${SOFT_LEAN_FILE_MAX_LINES:-200}"

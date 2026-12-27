@@ -12,6 +12,17 @@ set -euo pipefail
 
 GUARDS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+run_guard() {
+    echo "==> Running: $*"
+    local script="$1"; shift
+    "${GUARDS_DIR}/${script}" "$@"
+}
+
+# Config check first, before the file is sourced: sourcing an invalid one can
+# die with a bare "command not found", and a typo would otherwise leave the
+# guards below running on defaults.
+run_guard check_config.sh
+
 # Guards run as separate processes, so config must be exported to reach them.
 if [[ -f .guards.env ]]; then
     set -a
@@ -20,11 +31,8 @@ if [[ -f .guards.env ]]; then
     set +a
 fi
 
-# Config check first: a typo there would otherwise leave the guards below
-# running on defaults. Format check last, so style fixes do not hide earlier
-# semantic failures.
+# Format check last, so style fixes do not hide earlier semantic failures.
 SCRIPTS=(
-    "check_config.sh"
     "check_banned.sh"
     "check_import.sh"
     "check_simp.sh"
@@ -37,11 +45,8 @@ SCRIPTS=(
 )
 
 for entry in "${SCRIPTS[@]}"; do
-    echo "==> Running: ${entry}"
     read -r -a parts <<< "${entry}"
-    script="${parts[0]}"
-    parts[0]="${GUARDS_DIR}/${script}"
-    "${parts[@]}"
+    run_guard "${parts[@]}"
 done
 
 echo "✓ All guard checks passed."

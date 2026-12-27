@@ -477,6 +477,158 @@ COPYRIGHT_HOLDER="Ada Lovelace"'
 expect_config "config/unquoted value with spaces" reject "must be quoted" \
 'COPYRIGHT_HOLDER=Ada Lovelace'
 
+# --- check_banned: aliases of banned constructs ------------------------------
+
+expect_reject "banned/decide +native" check_banned.sh "native" Fixture/A.lean \
+'theorem t : 1 = 1 := by decide +native'
+
+expect_reject "banned/decide +kernel +native" check_banned.sh "native" Fixture/A.lean \
+'theorem t : 1 = 1 := by decide +kernel +native'
+
+expect_reject "banned/native config" check_banned.sh "native" Fixture/A.lean \
+'theorem t : 1 = 1 := by decide (config := { native := true })'
+
+expect_accept "banned/decide +kernel" check_banned.sh Fixture/A.lean \
+'theorem t : 1 = 1 := by decide +kernel'
+
+expect_reject "banned/sorryAx" check_banned.sh "banned pattern: sorryAx" Fixture/A.lean \
+'theorem t : False := sorryAx _'
+
+# --- outside a git repository ------------------------------------------------
+
+# Guards find files through git, so a git failure looks like "no matches" and
+# used to pass. The fixture is clean: only the missing repository can fail it.
+expect_reject_without_git() {
+    local guard="$1" dir out code guard_argv
+    dir="$(mktemp -d)"
+    printf '[[lean_lib]]\nname = "Fixture"\n' > "$dir/lakefile.toml"
+    read -r -a guard_argv <<< "$guard"
+    guard_argv[0]="$GUARDS_DIR/${guard_argv[0]}"
+    out="$(cd "$dir" && GIT_CEILING_DIRECTORIES="$dir" "${guard_argv[@]}" 2>&1)"
+    code=$?
+    rm -rf "$dir"
+
+    if [[ $code -eq 0 ]]; then
+        FAIL=$((FAIL + 1)); FAILURES+=("no git/$guard: expected a failure, but it passed")
+    elif ! grep -qF "not inside a git work tree" <<< "$out"; then
+        FAIL=$((FAIL + 1)); FAILURES+=("no git/$guard: failed, but not for the expected reason:"$'\n'"$out")
+    else
+        PASS=$((PASS + 1))
+    fi
+}
+
+for guard in check_banned.sh check_import.sh check_simp.sh check_copyright.sh \
+    check_description.sh check_long_file.sh check_proof_length.sh \
+    check_naming.sh "format_lean.sh --check"; do
+    expect_reject_without_git "$guard"
+done
+
+# --- check_simp: each occurrence is judged on its own ------------------------
+
+expect_reject "simp/bare simp beside simp only" check_simp.sh "unsqueezed" Fixture/A.lean \
+'theorem t : True := by simp; simp only [foo]'
+
+expect_reject "simp/only in a comment" check_simp.sh "unsqueezed" Fixture/A.lean \
+'theorem t : True := by simp -- only'
+
+expect_reject "simp/bare simp beside attribute" check_simp.sh "unsqueezed" Fixture/A.lean \
+'@[simp] theorem t : True := by simp'
+
+expect_accept "simp/simp? with lemmas" check_simp.sh Fixture/A.lean \
+'theorem t : True := by simp? [foo]'
+
+expect_accept "simp/options before only" check_simp.sh Fixture/A.lean \
+'theorem t : True := by
+  simp (config := { decide := true }) only [foo]
+  simp +arith only [foo]
+  simp (disch := (first | a | b)) only [foo];simpa! only [foo] using bar
+  dsimp only'
+
+expect_accept "simp/attributes" check_simp.sh Fixture/A.lean \
+'@[simp] theorem t : True := trivial
+attribute [-simp] t'
+
+# --- check_naming: modifiers and other declaration kinds ---------------------
+
+for decl in 'private def foo_bar : Nat := 0' '@[simp] def foo_bar : Nat := 0' \
+    '@[simp] private noncomputable def foo_bar : Nat := 0' \
+    'abbrev foo_bar := Nat' 'inductive Foo_bar' 'def Foo.bar_baz : Nat := 0'; do
+    expect_reject "naming/$decl" check_naming.sh "camelCase" Fixture/A.lean "$decl"
+done
+
+expect_accept "naming/theorems stay snake_case" check_naming.sh Fixture/A.lean \
+'@[simp] theorem foo_bar : True := trivial
+private def Foo.barBaz (some_arg : Nat) : Nat := some_arg'
+
+# --- check_proof_length: where a proof starts and stops ----------------------
+
+for prefix in 'private ' '@[simp] ' '@[simp] private '; do
+    GUARD_ENV=(HARD_PROOF_MAX_LINES=5 SOFT_PROOF_MIN_LINES=1 SOFT_PROOF_MAX_LINES=4)
+    expect_reject "proof_length/${prefix}theorem" check_proof_length.sh ":t:14" Fixture/A.lean \
+"${prefix}${LONG_PROOF}"
+done
+
+# The declarations after a theorem are not part of its proof.
+for next in 'def x := 0' 'private def x := 0' '@[simp]' '/-- doc -/' 'end Foo'; do
+    GUARD_ENV=(HARD_PROOF_MAX_LINES=5 SOFT_PROOF_MIN_LINES=1 SOFT_PROOF_MAX_LINES=4)
+    expect_accept "proof_length/stops at $next" check_proof_length.sh Fixture/A.lean \
+"theorem t : True := trivial
+
+$next
+$LONG_BODY"
+done
+
+# An indented `open ... in` is a tactic, not the next declaration.
+GUARD_ENV=(HARD_PROOF_MAX_LINES=5 SOFT_PROOF_MIN_LINES=1 SOFT_PROOF_MAX_LINES=4)
+expect_reject "proof_length/indented open stays in proof" check_proof_length.sh ":t:15" Fixture/A.lean \
+"${LONG_PROOF/  -- step 1/  open Classical in
+  -- step 1}"
+
+# --- check_description: attributed theorems ----------------------------------
+
+expect_reject "description/only attributed theorems" check_description.sh "missing Theorems section" Fixture/A.lean \
+'/-!
+# Fixture
+-/
+
+@[simp] theorem foo_bar : True := trivial'
+
+expect_reject "description/several modifiers" check_description.sh "'foo_bar' is not listed" Fixture/A.lean \
+'/-!
+# Fixture
+-/
+
+@[simp] protected theorem foo_bar : True := trivial'
+
+expect_accept "description/private theorems need no listing" check_description.sh Fixture/A.lean \
+'/-!
+# Fixture
+-/
+
+@[simp] private theorem foo_bar : True := trivial'
+
+# --- check_all ---------------------------------------------------------------
+
+# Sourcing an invalid config first died with "command not found" before
+# check_config could explain the problem.
+expect_reject_multi "all/invalid config is explained" check_all.sh "must be quoted" \
+    .guards.env 'COPYRIGHT_HOLDER=Ada Lovelace' \
+    Fixture.lean "$CANONICAL_HEADER"
+
+ALL_CLEAN="$CANONICAL_HEADER
+
+/-!
+# Fixture
+-/"
+
+expect_accept_multi "all/clean repository" check_all.sh \
+    Fixture.lean "$ALL_CLEAN"
+
+# The settings must still reach the guards that run after the config check.
+expect_reject_multi "all/settings reach the guards" check_all.sh "hard limit 5 lines" \
+    .guards.env $'MAX_LEAN_FILE_LINES=5\nSOFT_LEAN_FILE_MAX_LINES=4\nSOFT_LEAN_FILE_MIN_LINES=1' \
+    Fixture.lean "$ALL_CLEAN"
+
 # --- summary ----------------------------------------------------------------
 
 echo
