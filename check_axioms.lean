@@ -4,8 +4,9 @@ import Lean
 # Axiom check
 
 Fails if any declaration in the given libraries depends on an axiom other than
-Lean's three standard ones. It walks the compiled declarations with the same
-code as `#print axioms`, so it finds `sorry`, `native_decide` and custom axioms
+Lean's three standard ones. It follows the compiled declarations the way
+`#print axioms` does, but with its own code, because Lean's changes between
+versions. It finds `sorry`, `native_decide` and custom axioms
 however they were written or wherever they were imported from.
 
 Run through `check_axioms.sh`, which supplies the library names.
@@ -16,7 +17,8 @@ open Lean
 /-- The axioms that ordinary classical Lean proofs rest on. -/
 def standardAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
-/-- The constants a declaration refers to, matching `CollectAxioms.collect`. -/
+/-- The constants a declaration refers to, which are what `#print axioms`
+follows. -/
 def directDeps : ConstantInfo → Array Name
   | .inductInfo v => v.type.getUsedConstants ++ v.ctors.toArray
   | .defnInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
@@ -24,6 +26,15 @@ def directDeps : ConstantInfo → Array Name
   | .opaqueInfo v => v.type.getUsedConstants ++ v.value.getUsedConstants
   | .quotInfo _ => #[]
   | info => info.type.getUsedConstants
+
+/-- Every constant that `todo` depends on, including `todo` itself. -/
+partial def dependencies (env : Environment) : List Name → NameSet → NameSet
+  | [], seen => seen
+  | c :: rest, seen =>
+    if seen.contains c then dependencies env rest seen
+    else
+      let deps := (env.find? c).elim #[] directDeps
+      dependencies env (deps.foldl (fun todo dep => dep :: todo) rest) (seen.insert c)
 
 /-- Every constant that reaches `target`, given the reversed dependencies. -/
 partial def dependents (users : Std.HashMap Name (Array Name)) (target : Name) : NameSet :=
@@ -61,16 +72,16 @@ def main (args : List String) : IO UInt32 := do
     unless own.any fun (module, _) => root.isPrefixOf module do
       IO.println s!"NOTE: {root} has no named declarations; `example`s are not checked."
 
-  let collectAll : CollectAxioms.M Unit := own.forM fun (_, name) => CollectAxioms.collect name
-  let (_, state) := (collectAll.run env).run {}
-  let extra := state.axioms.filter (!standardAxioms.contains ·)
+  let visited := (dependencies env (own.toList.map (·.2)) {}).toList
+  let extra := visited.toArray.filter fun name =>
+    (env.find? name matches some (.axiomInfo _)) && !standardAxioms.contains name
   if extra.isEmpty then
     IO.println s!"✓ All {own.size} declarations rest on Lean's standard axioms only."
     return 0
 
   -- Something is wrong, so work out which declarations are affected.
   let mut users : Std.HashMap Name (Array Name) := {}
-  for name in state.visited.toList do
+  for name in visited do
     if let some info := env.find? name then
       for dep in directDeps info do
         users := users.insert dep ((users.getD dep #[]).push name)
