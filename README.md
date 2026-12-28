@@ -19,9 +19,10 @@ its own *thresholds* in a `.guards.env` file at its root.
 | `check_naming.sh` | Naming conventions |
 | `format_lean.sh` | Formatting (`--check` to verify without writing) |
 | `check_axioms.sh` | Compiled declarations rest on Lean's standard axioms only |
+| `check_warnings.sh` | The project builds without warnings of its own |
 
-`check_axioms.sh` is the one check `check_all.sh` does not run, because it needs
-a built project. The others read source text; it asks Lean which axioms each
+`check_all.sh` does not run `check_axioms.sh` or `check_warnings.sh`, because they
+need a Lean toolchain. The others read source text; `check_axioms.sh` asks Lean which axioms each
 declaration depends on, as `#print axioms` does, and allows only `propext`,
 `Classical.choice` and `Quot.sound`. That catches a `sorry` or `native_decide`
 arriving through a macro or a dependency. It cannot see `example`s, which Lean
@@ -30,6 +31,9 @@ discards once checked. After `lake build`:
 ```bash
 ./scripts/check_axioms.sh
 ```
+
+`check_warnings.sh` runs `lake --wfail build`, which also fails on warnings in
+dependencies, and forgives the modules it finds in `.lake/packages`.
 
 `lib.sh` holds the helpers they share and is not a check itself.
 
@@ -92,8 +96,8 @@ because every guard discovers files through `git grep` or `git ls-files`.
 A rejection case asserts on the guard's message, not just its exit code — a
 guard failing for an unrelated reason still exits non-zero.
 
-`check_axioms` has its own suite, `tests/run_axiom_tests.sh`, which needs a Lean
-toolchain but not mathlib. The rest, including `check_all.sh`, are covered here. The header `check_copyright` expects is compared
+`check_axioms` and `check_warnings` have their own suites, `tests/run_axiom_tests.sh`
+and `tests/run_warning_tests.sh`, which need a Lean toolchain but not mathlib. The rest, including `check_all.sh`, are covered here. The header `check_copyright` expects is compared
 exactly, so bumping `COPYRIGHT_YEAR` means rewriting the header in every file —
 deliberate, since a header is either canonical or it is not. Guards whose failure is gated behind a threshold
 (`check_long_file`, `check_proof_length`) are tested from both sides — the same
@@ -119,7 +123,7 @@ on:
 
 jobs:
   build:
-    uses: bangyen/lean-guards/.github/workflows/lean-ci.yml@v2
+    uses: bangyen/lean-guards/.github/workflows/lean-ci.yml@v3
 ```
 
 Pin the ref. At `@main` a change here would reach every consumer immediately,
@@ -128,8 +132,9 @@ which is the drift this repository exists to prevent.
 Each consumer therefore holds **two independent pointers** into lean-guards:
 the submodule commit (which guard *scripts* run) and the workflow ref (which CI
 *shape* runs). They are bumped separately and may legitimately differ, with one constraint:
-`@v2` runs `check_axioms.sh`, so it needs a submodule commit at `v2` or later.
-`@v1` is the same workflow without the axiom check.
+each version needs a submodule commit at that version or later. `@v3` ignores
+warnings in dependencies. `@v2` counts them and runs `check_axioms.sh`.
+`@v1` is `@v2` without the axiom check.
 
 The workflow takes an optional `runs-on` input (default `ubuntu-latest`) and
 requests only `contents: read`.

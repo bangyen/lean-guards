@@ -36,8 +36,10 @@ jobs:
       - name: Build Lean project
         uses: leanprover/lean-action@v1
 
+      # Warnings in dependencies do not count. Needs lean-guards at v3 or later
+      # in the scripts submodule.
       - name: Enforce warning-free Lean build
-        run: lake --wfail build
+        run: ./scripts/check_warnings.sh
 
       - name: Run the linter
         run: lake lint

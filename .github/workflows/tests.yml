@@ -70,3 +70,6 @@ jobs:
         run: |
           lean --version
           ./tests/run_axiom_tests.sh
+
+      - name: Run warning tests
+        run: ./tests/run_warning_tests.sh
